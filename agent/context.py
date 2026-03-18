@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -11,3 +12,4 @@ class AgentContext:
     datasets: dict[str, pd.DataFrame] = field(default_factory=dict)
     dataset_info: str = ""
     current_dataframe: Optional[pd.DataFrame] = None
+    event_queue: Optional[asyncio.Queue] = None

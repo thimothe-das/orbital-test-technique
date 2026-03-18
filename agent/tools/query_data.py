@@ -16,14 +16,29 @@ async def query_data(
         sql: SQL query to execute. Table names correspond to dataset names.
         description: Short description of what this query does.
     """
+    queue = ctx.deps.event_queue
+
+    if queue:
+        await queue.put(("tool_call", {
+            "tool_name": "query_data",
+            "args": {"sql": sql, "description": description},
+        }))
+
     if not ctx.deps.datasets:
-        return "Error: No datasets loaded."
+        error = "Error: No datasets loaded."
+        if queue:
+            await queue.put(("tool_result", {"tool_name": "query_data", "content": error}))
+        return error
 
     try:
         with duckdb.connect(database=":memory:") as conn:
             for name, df in ctx.deps.datasets.items():
                 conn.register(name, df)
             result_df = conn.execute(sql).fetchdf()
+
+        MAX_RESULT_ROWS = 50_000
+        if len(result_df) > MAX_RESULT_ROWS:
+            result_df = result_df.head(MAX_RESULT_ROWS)
 
         ctx.deps.current_dataframe = result_df
 
@@ -34,7 +49,14 @@ async def query_data(
             f"Columns: {', '.join(result_df.columns.tolist())}\n"
             f"Preview:\n{preview}"
         )
+
+        if queue:
+            await queue.put(("tool_result", {"tool_name": "query_data", "content": summary}))
+
         return summary
 
     except Exception as e:
-        return f"Error executing SQL query: {e}"
+        error = f"Error executing SQL query: {e}"
+        if queue:
+            await queue.put(("tool_result", {"tool_name": "query_data", "content": error}))
+        return error

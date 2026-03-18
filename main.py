@@ -10,17 +10,16 @@ Usage:
 
 import asyncio
 import json
-import re
 import sys
-from pathlib import Path
 
-import pandas as pd
 from dotenv import load_dotenv
 
 load_dotenv()
 
 from agent.agent import create_agent
 from agent.context import AgentContext
+from shared.datasets import load_datasets
+from shared.parsing import parse_thinking
 
 # ---------------------------------------------------------------------------
 # ANSI colors for terminal output
@@ -32,49 +31,6 @@ RED = "\033[31m"
 DIM = "\033[2m"
 BOLD = "\033[1m"
 RESET = "\033[0m"
-
-
-# ---------------------------------------------------------------------------
-# Dataset loading
-# ---------------------------------------------------------------------------
-def load_datasets(data_dir: str = "data") -> tuple[dict[str, pd.DataFrame], str]:
-    """Load all CSV files from data_dir. Returns (datasets_dict, info_string)."""
-    data_path = Path(data_dir)
-    if not data_path.exists():
-        data_path.mkdir(parents=True, exist_ok=True)
-        return {}, "No datasets available."
-
-    datasets: dict[str, pd.DataFrame] = {}
-    info_lines: list[str] = []
-
-    for csv_file in sorted(data_path.glob("*.csv")):
-        # Sanitize name to be a valid SQL table name
-        name = re.sub(r"[^a-zA-Z0-9_]", "_", csv_file.stem).strip("_").lower()
-        df = pd.read_csv(csv_file)
-        datasets[name] = df
-
-        cols = ", ".join(df.columns.tolist())
-        info_lines.append(
-            f"- **{name}** ({df.shape[0]} rows, {df.shape[1]} columns)\n"
-            f"  Columns: {cols}"
-        )
-
-    if not info_lines:
-        return {}, "No datasets available. Add CSV files to the data/ directory."
-
-    return datasets, "\n".join(info_lines)
-
-
-# ---------------------------------------------------------------------------
-# Thinking tag parser
-# ---------------------------------------------------------------------------
-def parse_thinking(text: str) -> tuple[str, str]:
-    """Extract <thinking> blocks and return (thinking_text, clean_text)."""
-    pattern = re.compile(r"<thinking>(.*?)</thinking>", re.DOTALL)
-    thinking_parts = pattern.findall(text)
-    thinking = "\n".join(t.strip() for t in thinking_parts)
-    clean_text = pattern.sub("", text).strip()
-    return thinking, clean_text
 
 
 # ---------------------------------------------------------------------------
