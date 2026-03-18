@@ -1,113 +1,143 @@
-# Case Technique — Développeur Full Stack
+# Data Analysis Agent — Web Application
 
-## Contexte
+A full-stack web application that lets users explore CSV datasets through natural language. An AI agent writes SQL queries, generates interactive visualizations, and explains its reasoning — all streamed in real time.
 
-Tu reçois un **agent d'analyse de données** qui fonctionne en mode CLI (terminal).
+Built on top of a PydanticAI CLI agent, transformed into a complete web experience with streaming, conversation history, and dual chart rendering.
 
-L'agent peut :
+## Features
 
-- Répondre à des questions sur des données en générant du **SQL** (via DuckDB)
-- Créer des **visualisations** avec Plotly
-- Expliquer son **raisonnement** (balises `<thinking>`)
-- Enchaîner les étapes automatiquement via des **tool calls**
+- **Real-time streaming** — Agent thinking, tool calls, and responses appear as they happen via Server-Sent Events
+- **SQL query execution** — The agent writes and runs SQL (DuckDB) against loaded CSV datasets
+- **Interactive visualizations** — Plotly charts with an alternative Recharts "Enhanced" rendering mode
+- **Data tables** — Tabular results displayed inline
+- **Conversation history** — SQLite-backed persistence with create, rename, and delete
+- **Two display modes** — Classic (inline collapsible) and Timeline (side panel with execution steps)
+- **Suggestion prompts** — Guided starting questions for new users
 
-L'agent est construit avec [PydanticAI](https://ai.pydantic.dev/).
+## Tech Stack
 
----
+| Layer        | Technology                                  |
+| ------------ | ------------------------------------------- |
+| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS 4  |
+| **UI**       | Radix UI, Recharts, Plotly.js, Lucide icons |
+| **Backend**  | FastAPI, Uvicorn                            |
+| **AI**       | PydanticAI (Anthropic / OpenAI)             |
+| **Data**     | DuckDB (in-memory SQL), Pandas              |
+| **Storage**  | SQLite (conversations)                      |
+| **Infra**    | Docker, Docker Compose                      |
 
-## Objectif
+## Quick Start
 
-**Transformer cet agent CLI en une application web complète.**
+### Prerequisites
 
-L'utilisateur doit pouvoir poser des questions dans une interface web et voir en temps réel :
+- Python 3.12+
+- Node.js 20+
+- An API key (Anthropic or OpenAI)
 
-1. Le **raisonnement** de l'agent (thinking) — affiché progressivement
-2. Les **appels d'outils** (tool calls) — nom, arguments, résultat
-3. Les **visualisations** Plotly / tableaux de données
-4. La **réponse finale** de l'agent
-
----
-
-## Ce qui est fourni
-
-```
-case_fullstack/
-├── agent/
-│   ├── agent.py              # Création de l'agent PydanticAI
-│   ├── context.py            # Contexte injecté dans les tools
-│   ├── prompt.py             # System prompt
-│   └── tools/
-│       ├── query_data.py     # Exécution SQL via DuckDB
-│       └── visualize.py      # Création de visualisations Plotly
-├── data/                     # Fichiers CSV (tes données de test)
-├── output/                   # Visualisations générées
-├── main.py                   # Script CLI de démonstration
-├── Dockerfile
-├── docker-compose.yml
-├── requirements.txt
-├── .env.example
-└── README.md
-```
-
----
-
-## Setup
+### Setup
 
 ```bash
-# 1. Configurer la clé API
+# 1. Configure environment
 cp .env.example .env
-# Éditer .env avec ta clé API
+# Edit .env with your API key
 
-# 2. Ajouter des fichiers CSV dans data/
+# 2. Install backend dependencies
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 
-# 3. Lancer le CLI via Docker
-docker compose run --rm agent
+# 3. Install frontend dependencies
+cd frontend && npm install && cd ..
+
+# 4. Add CSV files to data/ (some are included)
 ```
 
-> Le volume `data/` est monté dans le container — tu peux ajouter/modifier des CSV sans rebuild.
-> Les visualisations générées sont dans `output/`.
+### Run (development)
 
----
+```bash
+# Both backend + frontend concurrently
+npm run dev
 
-## Ce qui est attendu
+# Or separately:
+npm run dev:back   # Backend on :8000
+npm run dev:front  # Frontend on :5173
+```
 
-### Minimum requis
+Open [http://localhost:5173](http://localhost:5173).
 
-- [ ] **Backend API** avec endpoint de streaming (SSE ou WebSocket)
-- [ ] **Frontend web** avec :
-  - [ ] Champ texte pour poser des questions
-  - [ ] Affichage **streaming** du thinking (collapsible/dépliable)
-  - [ ] Affichage des **tool calls** (nom de l'outil, arguments, résultat)
-  - [ ] Rendu des **visualisations Plotly** (graphiques interactifs)
-  - [ ] Rendu des **tableaux** de données
-- [ ] **Code propre** et structuré
+### Run (Docker)
 
----
+```bash
+docker compose up --build
+```
 
-## Stack technique
+### Run (CLI only)
 
-- **Backend** : FastAPI 
-- **Frontend** : Libre React
-- **Streaming** : SSE ou WebSocket (à ton choix)
+The original CLI agent is still available:
 
----
+```bash
+python main.py
+```
 
-## Critères d'évaluation
+## Architecture
 
-| Critère | Description |
-|---------|-------------|
-| **Fonctionnalité** | Le streaming fonctionne, le thinking s'affiche en temps réel, les tool calls sont visibles, les visualisations s'affichent |
-| **Code** | Propre, structuré, lisible, bien découpé |
-| **UX** | L'expérience utilisateur est fluide et intuitive |
-| **Architecture** | Bonne séparation frontend / backend, gestion des états cohérente |
+```text
+Browser ──► Vite dev server ──► FastAPI ──► PydanticAI Agent
+               (proxy /api)       │              │
+                                  │         ┌────┴────┐
+                                  │         │ Tools   │
+                                  │         │ ─────── │
+                                  │         │ query   │──► DuckDB
+                                  │         │ visualize──► Plotly
+                                  │         └─────────┘
+                                  │
+                                  └──► SQLite (conversations)
+```
 
----
+### Streaming Flow
 
-## Ressources utiles
+1. **POST /api/chat** — Client sends a message
+2. **Agent runs** in a background task, tools emit events to an async queue
+3. **SSE stream** — Events are formatted and yielded to the client as they arrive:
+   - `thinking` — Agent reasoning
+   - `tool_call` / `tool_result` — Tool execution
+   - `visualization` / `table` — Generated outputs
+   - `text` — Final response
+   - `title_update` — Auto-generated conversation title
+4. **Persistence** — Messages saved to SQLite after the agent completes
 
-- [PydanticAI — Documentation](https://ai.pydantic.dev/)
-- [PydanticAI — Streaming](https://ai.pydantic.dev/streaming/)
-- [PydanticAI — Tools](https://ai.pydantic.dev/tools/)
-- [Plotly.js — React integration](https://plotly.com/javascript/react/)
-- [FastAPI — Streaming Response](https://fastapi.tiangolo.com/advanced/custom-response/#streamingresponse)
-- [Server-Sent Events (SSE)](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events)
+### Project Structure
+
+```text
+├── agent/                  # PydanticAI agent (shared between CLI and web)
+│   ├── agent.py            # Agent factory
+│   ├── context.py          # Dependency injection context
+│   ├── prompt.py           # System prompt
+│   └── tools/              # query_data, visualize
+├── backend/                # FastAPI application
+│   ├── app.py              # App setup, CORS, lifespan
+│   ├── models/schemas.py   # Request/response models
+│   ├── routers/            # chat, conversations, datasets
+│   └── services/           # conversation_store, streaming
+├── frontend/               # React + TypeScript (Vite)
+│   └── src/
+│       ├── components/     # UI components
+│       ├── hooks/          # useChat, useConversations
+│       ├── lib/            # API client, chart converter, utilities
+│       └── types/          # TypeScript interfaces
+├── shared/                 # Shared utilities (datasets, parsing)
+├── data/                   # CSV datasets
+├── main.py                 # CLI entry point
+├── Dockerfile              # Backend image
+├── docker-compose.yml      # Full stack orchestration
+└── .env.example            # Environment template
+```
+
+## Environment Variables
+
+| Variable            | Description                      | Default                               |
+| ------------------- | -------------------------------- | ------------------------------------- |
+| `MODEL`             | PydanticAI model identifier      | `anthropic:claude-haiku-4-5-20251001` |
+| `ANTHROPIC_API_KEY` | Anthropic API key                | —                                     |
+| `OPENAI_API_KEY`    | OpenAI API key (if using OpenAI) | —                                     |
+| `CORS_ORIGINS`      | Comma-separated allowed origins  | `http://localhost:5173`               |

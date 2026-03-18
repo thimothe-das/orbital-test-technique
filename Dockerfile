@@ -5,6 +5,14 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY shared/ ./shared/
+COPY agent/ ./agent/
+COPY backend/ ./backend/
+COPY main.py .
 
-CMD ["python", "main.py"]
+RUN useradd -r -s /bin/false appuser
+USER appuser
+
+EXPOSE 8000
+
+CMD ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8000"]
