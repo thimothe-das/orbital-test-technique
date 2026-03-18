@@ -1,0 +1,12 @@
+{
+  "name": "case-fullstack",
+  "private": true,
+  "scripts": {
+    "dev": "npx concurrently -n back,front -c blue,green \".venv/bin/uvicorn backend.app:app --reload --port 8000\" \"cd frontend && npm run dev\"",
+    "dev:back": ".venv/bin/uvicorn backend.app:app --reload --port 8000",
+    "dev:front": "cd frontend && npm run dev"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0"
+  }
+}
