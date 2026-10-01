@@ -19,3 +19,13 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+  agent:
+    build: .
+    stdin_open: true
+    tty: true
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./output:/app/output
